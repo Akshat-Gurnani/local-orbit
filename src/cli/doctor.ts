@@ -53,7 +53,7 @@ export async function runDoctor(home = homedir()): Promise<Check[]> {
 
   try {
     const n = (getDb().prepare("SELECT COUNT(*) AS n FROM projects").get() as { n: number }).n;
-    checks.push({ ok: true, name: "Database", detail: `${dbPath()} (${n} projects)` });
+    checks.push({ ok: true, name: "Database", detail: `${dbPath()} (${n} project${n === 1 ? "" : "s"})` });
   } catch (error) {
     checks.push({ ok: false, name: "Database", detail: (error as Error).message, fix: "Check that ~/.local-orbit is writable" });
   }

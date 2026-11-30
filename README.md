@@ -49,39 +49,45 @@ Each client starts its own copy of the MCP server over stdio. All copies, the HT
 
 ## Quick start
 
+Paste this into Terminal:
+
 ```bash
-git clone https://github.com/Akshat-Gurnani/local-orbit.git
+curl -fsSL https://raw.githubusercontent.com/Akshat-Gurnani/local-orbit/main/install.sh | sh
+```
+
+It checks for Node.js 22 or later, downloads Local Orbit to `~/local-orbit`, builds it, and connects the AI apps it finds, backing up each config file first. On macOS it also starts the dashboard and server at login. It finishes by running `doctor`, which checks everything.
+
+Then restart your AI apps and open <http://localhost:3100>.
+
+- **Choose the folder:** set `LOCAL_ORBIT_DIR` before `sh`, for example `curl … | LOCAL_ORBIT_DIR=~/tools/orbit sh`.
+- **Skip start at login:** set `LOCAL_ORBIT_NO_SERVICE=1`, then run `npm run start` when you want the dashboard.
+- **Update later:** run the same command again.
+
+Keep the folder where it is. Your apps run Local Orbit from it, so moving it breaks the connection until you run `npm run orbit -- init` again.
+
+Tip: set the Orbit tools to "Always allow" in each app, or agents will pause for permission on every call.
+
+### If something isn't working
+
+```bash
+cd ~/local-orbit && npm run orbit -- doctor
+```
+
+It checks Node.js, the build, the database, each app's connection, and the servers, and prints a fix for each problem.
+
+### Install by hand
+
+```bash
+git clone https://github.com/Akshat-Gurnani/local-orbit.git && cd local-orbit
 ```
 
 ```bash
-cd local-orbit && npm install
+npm install && npm run setup
 ```
 
-```bash
-npm run build
-```
-
-Preview what `init` will change in your AI clients' config files, then apply it:
-
-```bash
-npm run orbit -- init --dry-run
-```
-
-```bash
-npm run orbit -- init
-```
-
-```bash
-npm run start
-```
-
-Then restart your AI clients and open <http://localhost:3100>.
+`setup` builds, connects your apps, starts the servers at login on macOS, and runs `doctor`. To preview the config changes first, run `npm run orbit -- init --dry-run`.
 
 To see the dashboard with sample data, run `npm run orbit -- seed`. It stays in its own `orbit-dev` project, and `npm run orbit -- unseed` removes it.
-
-Tip: set the Orbit tools to "Always allow" in your client, or agents will pause for permission on every heartbeat.
-
-Keep the cloned folder where it is. Client configs point at `dist/mcp/server.js` inside it, so moving the folder breaks the connection until you run `init` again.
 
 ## What `init` changes
 
@@ -195,9 +201,10 @@ Local Orbit is built to run on your own machine. [docs/HOSTING.md](docs/HOSTING.
 
 ## Uninstall
 
-1. Remove the `orbit` entry from each client config, or restore the `.bak` file `init` created. For Claude Code, run `claude mcp remove orbit -s user`.
-2. Delete `~/.local-orbit` to remove all stored memory.
-3. Delete the cloned folder.
+1. Stop start at login: `npm run orbit -- service uninstall` (macOS).
+2. Remove the `orbit` entry from each app's config, or restore the `.bak` file `init` created. For Claude Code, run `claude mcp remove orbit -s user`.
+3. Delete `~/.local-orbit` to remove all stored memory.
+4. Delete the Local Orbit folder.
 
 ## Status and limits
 
