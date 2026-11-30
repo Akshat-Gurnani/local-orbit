@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { getDb } from "../db/index";
-import { DASHBOARD_PORT, MCP_PORT, dbPath } from "../paths";
+import { DASHBOARD_PORT, MCP_PORT, dbPath, orbitHome } from "../paths";
 import { clientTargets, findProjectRoot, SERVER_KEY } from "./installer";
-import { isLoaded, plistPath, SERVICES } from "./service";
+import { serviceState, SERVICES } from "./service";
 
 /** ok: true passes, false fails, null is information only. */
 export interface Check {
@@ -61,11 +61,21 @@ export async function runDoctor(home = homedir()): Promise<Check[]> {
   checks.push(...clientChecks(home));
   checks.push({ ok: null, name: "Gemini app", detail: "connect it in the app: Customize > Connectors (see README)" });
 
-  const background = process.platform === "darwin" && SERVICES.every((s) => existsSync(plistPath(home, s.label)) && isLoaded(s.label));
   const start = process.platform === "darwin" ? "npm run orbit -- service install" : "npm run start";
   checks.push((await up(`http://127.0.0.1:${MCP_PORT}/health`)) ? { ok: true, name: "MCP server", detail: `port ${MCP_PORT}` } : { ok: null, name: "MCP server", detail: "not running (only needed for n8n and web connectors)", fix: start });
   checks.push((await up(`http://127.0.0.1:${DASHBOARD_PORT}/api/projects`)) ? { ok: true, name: "Dashboard", detail: `http://localhost:${DASHBOARD_PORT}` } : { ok: null, name: "Dashboard", detail: "not running", fix: start });
-  if (process.platform === "darwin") checks.push(background ? { ok: true, name: "Start at login", detail: "on" } : { ok: null, name: "Start at login", detail: "off", fix: "npm run orbit -- service install" });
+  if (process.platform === "darwin") {
+    const states = SERVICES.map((s) => ({ label: s.label, state: serviceState(s.label) }));
+    const crashing = states.find((s) => s.state === "crashing");
+    // A crashing login item usually means something else holds its port, which would also make the server checks above pass.
+    checks.push(
+      crashing
+        ? { ok: false, name: "Start at login", detail: `${crashing.label} keeps stopping`, fix: `Read ${join(orbitHome(), "logs", `${crashing.label}.log`)}. If it says the port is in use, stop the other copy (for example a terminal running npm run start)` }
+        : states.every((s) => s.state === "running")
+          ? { ok: true, name: "Start at login", detail: "on" }
+          : { ok: null, name: "Start at login", detail: "off", fix: "npm run orbit -- service install" },
+    );
+  }
   return checks;
 }
 

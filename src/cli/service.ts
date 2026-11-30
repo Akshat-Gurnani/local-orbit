@@ -50,12 +50,13 @@ export function writeServices(home: string, root: string, node = process.execPat
   });
 }
 
-export function isLoaded(label: string): boolean {
+/** "running", "crashing" (registered with launchd but not up), or "off" (not registered). */
+export function serviceState(label: string): "running" | "crashing" | "off" {
   try {
-    execFileSync("launchctl", ["print", `gui/${process.getuid?.()}/${label}`], { stdio: "ignore" });
-    return true;
+    const out = execFileSync("launchctl", ["print", `gui/${process.getuid?.()}/${label}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return /^\s*state = running$/m.test(out) ? "running" : "crashing";
   } catch {
-    return false;
+    return "off";
   }
 }
 
@@ -96,7 +97,7 @@ export function service(action: string | undefined, home = homedir()): number {
     return 0;
   }
   if (action === "status") {
-    for (const s of SERVICES) console.log(`  ${isLoaded(s.label) ? "running" : "not running"}  ${s.label}`);
+    for (const s of SERVICES) console.log(`  ${serviceState(s.label).padEnd(8)}  ${s.label}`);
     return 0;
   }
   console.error("Usage: orbit-cli service <install|uninstall|status>");
