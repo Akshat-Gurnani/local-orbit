@@ -1,6 +1,8 @@
 import { getDb } from "./db/index";
 import { clientTargets, installClient, stdioLaunch, writeWorkspace, type InstallResult } from "./cli/installer";
 import { seed, unseed, DEMO_PROJECT } from "./cli/seed";
+import { printChecks, runDoctor } from "./cli/doctor";
+import { service } from "./cli/service";
 import { DASHBOARD_URL, MCP_URL, dbPath } from "./paths";
 
 const USAGE = `Local Orbit CLI
@@ -15,6 +17,8 @@ Commands:
                                           into a folder
   serve                                   Run the HTTP MCP server on port 4100
   stdio                                   Run the MCP server on stdio
+  doctor                                  Check the install and each app's connection
+  service <install|uninstall|status>      Start the servers at login (macOS)
   seed                                    Add sample data in the "${DEMO_PROJECT}" project
   unseed                                  Remove the sample data
 `;
@@ -54,7 +58,8 @@ Dashboard: ${DASHBOARD_URL}
 
 Next steps:
   1. Restart your AI clients so they pick up the server.
-  2. Start the HTTP server and dashboard with: npm run dev
+  2. Start the servers at login with: npm run orbit -- service install
+     (or just for now with: npm run start)
   3. Add the protocol to a project with: npm run orbit -- workspace <folder>
   4. For Codex, add this to ~/.codex/config.toml:
 
@@ -99,6 +104,10 @@ async function main(): Promise<number> {
       await startStdio();
       return -1;
     }
+    case "doctor":
+      return printChecks(await runDoctor());
+    case "service":
+      return service(args[0]);
     case "seed": {
       const { created } = seed();
       console.log(created ? `Added sample data to project "${DEMO_PROJECT}".` : `Project "${DEMO_PROJECT}" already exists, so nothing changed.`);

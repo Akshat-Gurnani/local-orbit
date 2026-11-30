@@ -45,7 +45,7 @@
     "build": "npm run build:server && npm run build:web",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "setup": "npm run build && npm run orbit -- init"
+    "setup": "npm run build && node dist/cli.js init && node dist/cli.js service install && node dist/cli.js doctor"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

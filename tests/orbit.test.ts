@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { after, before, describe, test } from "node:test";
 
 const home = mkdtempSync(join(tmpdir(), "orbit-test-"));
@@ -15,6 +16,8 @@ const db = await import("../src/db/index");
 const { clientTargets, installClient, stdioLaunch, writeWorkspace } = await import("../src/cli/installer");
 const { startHttp } = await import("../src/mcp/server");
 const { seed, unseed, DEMO_PROJECT } = await import("../src/cli/seed");
+const { clientChecks } = await import("../src/cli/doctor");
+const { plist, plistPath, writeServices, SERVICES } = await import("../src/cli/service");
 
 const textOf = (result: unknown) =>
   ((result as { content: { type: string; text: string }[] }).content ?? []).map((c) => c.text).join("\n");
@@ -313,6 +316,43 @@ describe("client installer", () => {
     } finally {
       process.env.PATH = realPath;
     }
+  });
+
+  test("doctor reports connected, missing, stale and absent clients", () => {
+    const fake = mkdtempSync(join(home, "doctor-"));
+    const server = join(fake, "server.js");
+    writeFileSync(server, "");
+    writeFileSync(join(fake, ".claude.json"), JSON.stringify({ mcpServers: { orbit: { command: process.execPath, args: [join(fake, "mcp", "server.js"), "--stdio"] } } }));
+    mkdirSync(join(fake, "mcp"));
+    writeFileSync(join(fake, "mcp", "server.js"), "");
+    mkdirSync(join(fake, ".cursor"));
+    writeFileSync(join(fake, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { orbit: { command: "/gone/node", args: [join(fake, "mcp", "server.js")] } } }));
+    mkdirSync(join(fake, ".gemini", "config"), { recursive: true });
+    writeFileSync(join(fake, ".gemini", "config", "mcp_config.json"), "{}");
+
+    const byName = Object.fromEntries(clientChecks(fake).map((c) => [c.name, c]));
+    assert.equal(byName["Claude Code"]!.ok, true);
+    assert.equal(byName["Cursor"]!.ok, false);
+    assert.match(byName["Cursor"]!.detail, /Node is gone/);
+    assert.equal(byName["Antigravity"]!.ok, false);
+    assert.equal(byName["Antigravity"]!.detail, "not connected");
+    assert.equal(byName["Claude Desktop"]!.ok, null);
+  });
+
+  test("service plists run Node directly from the project folder", () => {
+    const fake = mkdtempSync(join(home, "service-"));
+    const paths = writeServices(fake, "/opt/orbit & co", "/usr/local/bin/node");
+    assert.deepEqual(paths, SERVICES.map((s) => plistPath(fake, s.label)));
+    const mcp = readFileSync(paths[0]!, "utf8");
+    assert.match(mcp, /<string>\/usr\/local\/bin\/node<\/string>/);
+    assert.match(mcp, /<string>\/opt\/orbit &amp; co\/dist\/mcp\/server.js<\/string>/);
+    assert.match(mcp, /<key>KeepAlive<\/key><true\/>/);
+    assert.match(readFileSync(paths[1]!, "utf8"), /next\/dist\/bin\/next<\/string>\s*<string>start<\/string>/);
+    if (process.platform === "darwin") {
+      const lint = spawnSync("plutil", ["-lint", ...paths], { encoding: "utf8" });
+      assert.equal(lint.status, 0, lint.stdout + lint.stderr);
+    }
+    assert.match(plist("x", ["a<b"], "/", "/tmp"), /a&lt;b/);
   });
 
   test("workspace files carry the protocol and preserve existing content", () => {
